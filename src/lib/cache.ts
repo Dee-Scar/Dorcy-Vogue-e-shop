@@ -47,7 +47,9 @@ class Cache {
     // Prevent cache from growing too large
     if (this.store.size >= this.maxSize) {
       const firstKey = this.store.keys().next().value;
-      this.store.delete(firstKey);
+      if (firstKey !== undefined) {
+        this.store.delete(firstKey);
+      }
     }
 
     this.store.set(key, {
