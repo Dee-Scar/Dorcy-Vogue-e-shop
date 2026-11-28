@@ -109,6 +109,53 @@ function ProductForm() {
   const removeColor = (color: string) =>
     setSelectedColors((prev) => prev.filter((c) => c !== color));
 
+  // Compress image before upload to reduce bandwidth usage (prevents hitting Supabase egress limits)
+  const compressImageFile = async (file: File): Promise<File> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(file); // Fallback if canvas not supported
+            return;
+          }
+          
+          // Resize to max 1200px width
+          const maxWidth = 1200;
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          canvas.width = Math.floor(img.width * scale);
+          canvas.height = Math.floor(img.height * scale);
+          
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                const compressedFile = new File([blob], file.name.replace(/\.\w+$/, '.webp'), { 
+                  type: 'image/webp',
+                  lastModified: Date.now() 
+                });
+                console.log(`Compressed ${file.name}: ${(file.size/1024).toFixed(0)}KB → ${(blob.size/1024).toFixed(0)}KB`);
+                resolve(compressedFile);
+              } else {
+                resolve(file); // Fallback to original
+              }
+            },
+            'image/webp',
+            0.80 // 80% quality - good balance of quality vs size
+          );
+        };
+        img.onerror = () => resolve(file); // Fallback on error
+        img.src = e.target?.result as string;
+      };
+      reader.onerror = () => resolve(file); // Fallback on error
+      reader.readAsDataURL(file);
+    });
+  };
+
   // Upload the file DIRECTLY to Supabase Storage using a signed upload token.
   // The file never passes through the Vercel serverless function, so we avoid
   // Vercel's ~4.5MB request-body limit ("Request Entity Too Large").
@@ -142,11 +189,22 @@ function ProductForm() {
     try {
       for (const file of toUpload) {
         if (!file.type.startsWith("image/")) continue;
-        if (file.size > 10 * 1024 * 1024) {
-          alert(`"${file.name}" is larger than 10MB and was skipped.`);
+        
+        // Compress image before upload to reduce bandwidth costs
+        const compressed = await compressImageFile(file);
+        
+        if (compressed.size > 10 * 1024 * 1024) {
+          alert(`"${file.name}" is larger than 10MB even after compression and was skipped.`);
           continue;
         }
-        const url = await uploadToStorage("product-images", file);
+        
+        // Show user the size savings
+        if (file.size !== compressed.size) {
+          const savings = Math.round((1 - compressed.size / file.size) * 100);
+          console.log(`Reduced ${file.name} by ${savings}%`);
+        }
+        
+        const url = await uploadToStorage("product-images", compressed);
         setImages((prev) => [...prev, url].slice(0, 4));
       }
     } catch (err) {
