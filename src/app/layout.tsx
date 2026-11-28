@@ -88,7 +88,7 @@ export default function RootLayout({
       lang="en"
       className={`${playfair.variable} ${jakarta.variable} h-full antialiased`}
     >
-      <head>
+      <body className="min-h-full flex flex-col bg-[#FAF7F2] text-[#1C1512] font-sans selection:bg-[#B78A62] selection:text-white">
         {/* TikTok Pixel Code */}
         <Script
           id="tiktok-pixel"
@@ -105,8 +105,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             `,
           }}
         />
-      </head>
-      <body className="min-h-full flex flex-col bg-[#FAF7F2] text-[#1C1512] font-sans selection:bg-[#B78A62] selection:text-white">
+        
         <AuthProvider>
           <CartProvider>
             {children}
