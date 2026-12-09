@@ -6,6 +6,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { PerfBeacon } from "@/components/PerfBeacon";
+import { MobileAdPopup } from "@/components/MobileAdPopup";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
@@ -120,6 +121,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
             {children}
             <WhatsAppButton />
             <ScrollToTop />
+            <MobileAdPopup />
           </CartProvider>
         </AuthProvider>
         <Analytics />

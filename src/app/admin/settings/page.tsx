@@ -97,9 +97,22 @@ export default function SettingsPage() {
     setSaving(true);
     setError(null);
     try {
+      // store_settings also holds values edited on other admin pages (the
+      // mobile advert, performance settings): keep their latest copies.
+      const { data: latest } = await supabase
+        .from("cms_settings")
+        .select("store_settings")
+        .eq("id", 1)
+        .single();
+      const current = (latest?.store_settings as Record<string, unknown>) || {};
+      const merged = {
+        ...settings,
+        ...(current.mobileAd !== undefined ? { mobileAd: current.mobileAd } : {}),
+        ...(current.perf !== undefined ? { perf: current.perf } : {}),
+      };
       const { error } = await supabase
         .from("cms_settings")
-        .update({ store_settings: settings, updated_at: new Date().toISOString() })
+        .update({ store_settings: merged, updated_at: new Date().toISOString() })
         .eq("id", 1);
 
       if (error) throw error;

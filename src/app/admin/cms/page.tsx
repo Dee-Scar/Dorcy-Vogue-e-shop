@@ -3,10 +3,11 @@
 import React, { useState, useEffect } from "react";
 import AdminTopbar from "@/components/admin/AdminTopbar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
-import { Edit2, Eye, Globe, Plus, Trash2, CheckCircle, HelpCircle, Phone, Mail, MapPin, Sparkles, Sliders, Loader2, X } from "lucide-react";
+import { Edit2, Eye, Globe, Plus, Trash2, CheckCircle, HelpCircle, Phone, Mail, MapPin, Sparkles, Sliders, Loader2, X, Smartphone, Upload } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { ThumbImg } from "@/components/SmartImage";
 import { triggerRevalidate, uploadProductImage } from "@/lib/adminClient";
+import type { MobileAd } from "@/components/MobileAdPopup";
 
 interface Slide {
   id: number;
@@ -46,6 +47,9 @@ export default function CMSPage() {
     tiktokUrl: "",
   });
   const [faqSections, setFaqSections] = useState<FAQSection[]>([]);
+  // Mobile pop-up advert (stored in store_settings.mobileAd, see MobileAdPopup)
+  const [mobileAd, setMobileAd] = useState<MobileAd>({ enabled: false, image: "", link: "" });
+  const [uploadingAdImage, setUploadingAdImage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -174,6 +178,8 @@ export default function CMSPage() {
             tiktokUrl: data.contact_tiktok || "",
           });
           setFaqSections(data.faq_sections || []);
+          const ad = data.store_settings?.mobileAd as Partial<MobileAd> | undefined;
+          if (ad) setMobileAd({ enabled: !!ad.enabled, image: ad.image || "", link: ad.link || "" });
         }
       } catch (err) {
         console.error("Error fetching CMS settings:", err);
@@ -185,8 +191,26 @@ export default function CMSPage() {
   }, []);
 
   const handlePublish = async () => {
+    if (mobileAd.enabled && !mobileAd.image) {
+      alert("The mobile advert is switched on but has no image. Upload an image or switch it off.");
+      return;
+    }
     setSaving(true);
     try {
+      // The advert lives inside store_settings, which the Settings and
+      // Performance pages also edit: read the latest copy and change only
+      // the advert so their values are never overwritten.
+      const { data: latest, error: readError } = await supabase
+        .from("cms_settings")
+        .select("store_settings")
+        .eq("id", 1)
+        .single();
+      if (readError) throw readError;
+      const storeSettings = {
+        ...((latest?.store_settings as Record<string, unknown>) || {}),
+        mobileAd: { enabled: mobileAd.enabled, image: mobileAd.image, link: (mobileAd.link || "").trim() },
+      };
+
       const { error } = await supabase
         .from("cms_settings")
         .update({
@@ -203,6 +227,7 @@ export default function CMSPage() {
           contact_instagram: contactInfo.instagramUrl,
           contact_tiktok: contactInfo.tiktokUrl,
           faq_sections: faqSections,
+          store_settings: storeSettings,
           updated_at: new Date().toISOString(),
         })
         .eq("id", 1);
@@ -276,6 +301,31 @@ export default function CMSPage() {
   const handleDeleteSlide = (id: number) => {
     if (confirm("Are you sure you want to delete this slide?")) {
       setSlides((prev) => prev.filter((s) => s.id !== id));
+    }
+  };
+
+  const handleAdImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Please select an image file.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Image is larger than 5MB. Please choose a smaller one.");
+      return;
+    }
+    setUploadingAdImage(true);
+    try {
+      // Same upload as slides: compressed, stored, plus small WebP copies.
+      const url = await uploadProductImage(file);
+      setMobileAd((prev) => ({ ...prev, image: url, enabled: true }));
+    } catch (err) {
+      console.error("Error uploading advert image:", err);
+      alert(err instanceof Error ? err.message : "Failed to upload image.");
+    } finally {
+      setUploadingAdImage(false);
     }
   };
 
@@ -482,6 +532,103 @@ export default function CMSPage() {
                 <p className="font-sans text-[10px] text-[#8C8682] italic">
                   Preview: <span className="font-semibold text-[#C9956A]">{announcementText || "Empty banner"}</span>
                 </p>
+              </div>
+            </div>
+
+            {/* Mobile Pop-up Advert */}
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-5 h-5 text-[#C9956A]" />
+                  <h2 className="font-serif text-base font-bold text-[#1C1512]">Mobile Pop-up Advert</h2>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={mobileAd.enabled}
+                  aria-label="Show the advert"
+                  onClick={() => setMobileAd((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                  className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    mobileAd.enabled ? "bg-[#C9956A]" : "bg-gray-200"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      mobileAd.enabled ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <p className="font-sans text-xs text-[#8C8682] -mt-1">
+                Shows this image when someone opens the website on a phone. After they tap ✕ it stays closed until they close the
+                website and open it again. Status:{" "}
+                <span className={`font-semibold ${mobileAd.enabled ? "text-emerald-600" : "text-gray-500"}`}>
+                  {mobileAd.enabled ? "On" : "Off"}
+                </span>
+                . Remember to <span className="font-semibold">Publish Changes</span> to go live.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="w-40 flex-shrink-0">
+                  {mobileAd.image ? (
+                    <div className="relative">
+                      <ThumbImg
+                        src={mobileAd.image}
+                        width={320}
+                        alt="Advert preview"
+                        className="w-40 h-auto max-h-64 object-contain rounded-xl border border-gray-100 bg-[#FAF7F2]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setMobileAd((prev) => ({ ...prev, image: "", enabled: false }))}
+                        aria-label="Remove advert image"
+                        className="absolute -top-2 -right-2 p-1 bg-white rounded-full shadow ring-1 ring-black/10 text-[#8C8682] hover:text-red-500 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="w-40 h-52 rounded-xl border-2 border-dashed border-gray-200 bg-[#FAF7F2]/50 flex items-center justify-center text-center px-3">
+                      <span className="font-sans text-[11px] text-[#8C8682]">No advert image yet</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 space-y-4">
+                  <div className="space-y-2">
+                    <label className="font-sans text-xs font-semibold text-[#1C1512] uppercase tracking-wider">Advert Image</label>
+                    <label
+                      className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[#C9956A] text-[#C9956A] text-sm font-sans font-semibold cursor-pointer hover:bg-[#C9956A]/5 transition-colors ${
+                        uploadingAdImage ? "opacity-60 pointer-events-none" : ""
+                      }`}
+                    >
+                      {uploadingAdImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      {uploadingAdImage ? "Uploading…" : mobileAd.image ? "Change image" : "Upload image"}
+                      <input type="file" accept="image/*" onChange={handleAdImageUpload} className="hidden" />
+                    </label>
+                    <p className="font-sans text-[10px] text-[#8C8682] italic">
+                      Best as a tall (portrait) image, e.g. 1080 × 1350. Max 5MB.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="font-sans text-xs font-semibold text-[#1C1512] uppercase tracking-wider">
+                      &quot;Shop Now&quot; button link (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={mobileAd.link || ""}
+                      onChange={(e) => setMobileAd((prev) => ({ ...prev, link: e.target.value }))}
+                      placeholder="/shop"
+                      className="w-full px-4 py-2.5 bg-[#FAF7F2]/50 border border-gray-200 rounded-xl text-sm font-sans text-[#1C1512] placeholder-[#8C8682]/50 focus:outline-none focus:border-[#C9956A] transition-colors"
+                    />
+                    <p className="font-sans text-[10px] text-[#8C8682] italic">
+                      Where customers go when they tap &quot;Shop Now&quot; or the image. Leave empty to go to the shop (/shop), or enter a
+                      page like /product/123.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 
