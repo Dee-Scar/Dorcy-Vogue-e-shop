@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 const ADMIN_EMAIL = "dorcyben001@gmail.com";
 // Secret token to authorise this endpoint — stored in env, with no fallback:
@@ -9,6 +10,10 @@ const RESET_SECRET = process.env.ADMIN_RESET_SECRET;
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // Best-effort per-IP brake against scripted abuse (email spam, storage filling).
+  const limited = rateLimit(req, "admin-reset-password", 5, 900000);
+  if (!limited.ok) return tooManyRequests(limited.retryAfter);
+
   try {
     const { password, secret } = await req.json();
 

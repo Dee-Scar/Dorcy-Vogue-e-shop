@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import { ArrowLeft, Truck, FileText, Loader2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { ThumbImg } from "@/components/SmartImage";
+import { triggerRevalidate } from "@/lib/adminClient";
 
 type OrderStatus = "Pending Payment" | "Awaiting Verification" | "Payment Confirmed" | "Preparing Order" | "Driver Assigned" | "Shipped" | "Delivered";
 
@@ -178,6 +180,8 @@ export default function OrderDetailsPage() {
         } catch (stockErr) {
           console.warn("Stock decrement failed (non-fatal):", stockErr);
         }
+        // Stock/status may have changed: refresh the cached storefront.
+        triggerRevalidate();
 
         try {
           await fetch("/api/notify-admin", {
@@ -417,7 +421,7 @@ export default function OrderDetailsPage() {
                                   className="flex-shrink-0"
                                 >
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img src={item.image} alt={item.name} className="h-12 w-12 rounded-lg object-cover border border-gray-100 hover:ring-2 hover:ring-[#C9956A] transition-all cursor-pointer" />
+                                  <ThumbImg src={item.image} alt={item.name} className="h-12 w-12 rounded-lg object-cover border border-gray-100 hover:ring-2 hover:ring-[#C9956A] transition-all cursor-pointer" />
                                 </button>
                               ) : (
                                 <div className="h-12 w-12 rounded-lg bg-[#FAF7F2] border border-gray-100 flex-shrink-0" />

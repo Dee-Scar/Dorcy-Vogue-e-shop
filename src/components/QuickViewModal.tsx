@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
+import Image from "@/components/SmartImage";
 import { X, ShoppingCart, Check } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { Product } from "@/components/ProductCard";

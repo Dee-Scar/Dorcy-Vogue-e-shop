@@ -5,6 +5,7 @@ import AdminTopbar from "@/components/admin/AdminTopbar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import { Settings, Shield, CreditCard, Truck, Save, CheckCircle, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { triggerRevalidate } from "@/lib/adminClient";
 
 interface StoreSettings {
   storeName: string;
@@ -104,7 +105,7 @@ export default function SettingsPage() {
       if (error) throw error;
 
       // Revalidate customer pages so checkout fees update immediately
-      fetch("/api/revalidate", { method: "POST" }).catch(() => {});
+      triggerRevalidate();
 
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

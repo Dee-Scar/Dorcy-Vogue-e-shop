@@ -5,7 +5,7 @@ import { ShoppingCart, Eye } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { motion } from "framer-motion";
 
-import Image from "next/image";
+import Image from "@/components/SmartImage";
 import { useRouter } from "next/navigation";
 
 export interface Product {

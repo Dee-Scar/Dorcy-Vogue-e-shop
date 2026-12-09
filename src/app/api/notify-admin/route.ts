@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { scheduleOrderReminder, cancelOrderReminder } from "@/lib/orderReminder";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "dorcyvogue@gmail.com";
 const FROM_EMAIL = "Dorcy Vogue <notifications@dorcyvogue.com>";
@@ -8,6 +9,10 @@ const FROM_EMAIL = "Dorcy Vogue <notifications@dorcyvogue.com>";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // Best-effort per-IP brake against scripted abuse (email spam, storage filling).
+  const limited = rateLimit(req, "notify-admin", 20, 600000);
+  if (!limited.ok) return tooManyRequests(limited.retryAfter);
+
   try {
     const RESEND_API_KEY =
       process.env.RESEND_API_KEY || "";

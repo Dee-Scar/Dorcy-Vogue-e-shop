@@ -1,31 +1,23 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getProductRows } from "@/lib/catalog";
 
-export const dynamic = "force-dynamic";
-
+/**
+ * Public product list (non-draft). Served from Next's data cache, and the
+ * response itself may be cached by Vercel's CDN for a minute, so bursts of
+ * visitors no longer translate into bursts of Supabase queries. Admin saves
+ * call /api/revalidate, which refreshes the underlying cache immediately.
+ */
 export async function GET() {
   try {
-    // Use service role key to bypass RLS and read all non-Draft products
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    );
-
-    const { data, error } = await supabaseAdmin
-      .from("products")
-      .select("id,name,price,compare_price,image,images,category,description,sizes,colors,status,stock")
-      .neq("status", "Draft")
-      .order("created_at", { ascending: false });
-
-    if (error) throw error;
-
-    const response = NextResponse.json({ products: data || [] });
-    // Prevent any caching so customers always get fresh data
-    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const products = await getProductRows();
+    const response = NextResponse.json({ products });
+    response.headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
     return response;
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error fetching products:", err);
-    return NextResponse.json({ products: [], error: err.message }, { status: 500 });
+    return NextResponse.json(
+      { products: [], error: "Could not load products" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
   }
 }

@@ -5,6 +5,8 @@ import AdminTopbar from "@/components/admin/AdminTopbar";
 import Link from "next/link";
 import { Plus, Search, Filter, Edit, Trash2, Eye, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { ThumbImg } from "@/components/SmartImage";
+import { triggerRevalidate } from "@/lib/adminClient";
 
 interface Product {
   id: string;
@@ -68,6 +70,7 @@ export default function ProductsPage() {
       if (error) throw error;
       setProducts(products.filter(p => p.id !== id));
       setSelectedIds(selectedIds.filter(sid => sid !== id));
+      triggerRevalidate();
       alert("Product deleted successfully");
     } catch (err) {
       console.error("Error deleting product:", err);
@@ -91,6 +94,7 @@ export default function ProductsPage() {
       
       setProducts(products.filter(p => !selectedIds.includes(p.id)));
       setSelectedIds([]);
+      triggerRevalidate();
       alert(`Successfully deleted ${selectedIds.length} product(s)`);
     } catch (err) {
       console.error("Error deleting products:", err);
@@ -243,7 +247,7 @@ export default function ProductsPage() {
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-lg bg-[#FAF7F2] border border-gray-100 overflow-hidden flex-shrink-0">
-                          <img src={product.image} alt={product.name} className="w-full h-full object-cover object-top" />
+                          <ThumbImg src={product.image} alt={product.name} className="w-full h-full object-cover object-top" />
                         </div>
                         <div>
                           <p className="font-sans text-sm font-semibold text-[#1C1512]">{product.name}</p>

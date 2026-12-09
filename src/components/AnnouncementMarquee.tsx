@@ -23,11 +23,14 @@ export const AnnouncementMarquee = () => {
       }
     };
 
+    let lastFetch = Date.now();
     fetchAnnouncement();
 
-    // Refetch when tab becomes visible
+    // Refetch when the tab becomes visible again, at most every 5 minutes
+    // (switching apps on a phone used to trigger a query every time).
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && Date.now() - lastFetch > 300000) {
+        lastFetch = Date.now();
         fetchAnnouncement();
       }
     };

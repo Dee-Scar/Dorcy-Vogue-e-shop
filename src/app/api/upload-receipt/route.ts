@@ -2,8 +2,13 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { fileTypeFromBuffer } from "file-type";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
+  // Best-effort per-IP brake against scripted abuse (email spam, storage filling).
+  const limited = rateLimit(request, "upload-receipt", 10, 600000);
+  if (!limited.ok) return tooManyRequests(limited.retryAfter);
+
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;

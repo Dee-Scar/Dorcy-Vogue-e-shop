@@ -17,13 +17,15 @@ function ContactPageContent() {
   const [cmsSettings, setCmsSettings] = useState<any>(null);
 
   React.useEffect(() => {
-    async function fetchCms(silent = false) {
-      const { data } = await supabase.from("cms_settings").select("*").eq("id", 1).single();
-      if (data) setCmsSettings(data);
-    }
-    fetchCms();
-    const interval = setInterval(() => fetchCms(true), 5000);
-    return () => clearInterval(interval);
+    // Loaded once (was re-fetched every 5 seconds); only the fields shown.
+    supabase
+      .from("cms_settings")
+      .select("contact_whatsapp,contact_email,contact_phone,contact_address")
+      .eq("id", 1)
+      .single()
+      .then(({ data }) => {
+        if (data) setCmsSettings(data);
+      });
   }, []);
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

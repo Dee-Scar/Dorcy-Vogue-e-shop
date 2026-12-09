@@ -5,6 +5,8 @@ import AdminTopbar from "@/components/admin/AdminTopbar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import { Edit2, Eye, Globe, Plus, Trash2, CheckCircle, HelpCircle, Phone, Mail, MapPin, Sparkles, Sliders, Loader2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { ThumbImg } from "@/components/SmartImage";
+import { triggerRevalidate, uploadProductImage } from "@/lib/adminClient";
 
 interface Slide {
   id: number;
@@ -208,7 +210,7 @@ export default function CMSPage() {
       if (error) throw error;
 
       // Silently revalidate customer-facing pages
-      fetch("/api/revalidate", { method: "POST" }).catch(() => {});
+      triggerRevalidate();
 
       alert("CMS content published live successfully!");
     } catch (err) {
@@ -291,21 +293,8 @@ export default function CMSPage() {
     setUploadingSlideImage(true);
     try {
       // Direct-to-Storage upload via a signed token (bypasses Vercel's body limit).
-      const ext = file.name.split(".").pop() || "bin";
-      const signRes = await fetch("/api/upload-url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bucket: "product-images", ext }),
-      });
-      const sign = await signRes.json();
-      if (!signRes.ok) throw new Error(sign.error || "Could not start upload");
-
-      const { error } = await supabase.storage
-        .from("product-images")
-        .uploadToSignedUrl(sign.path, sign.token, file, { contentType: file.type });
-      if (error) throw new Error(error.message);
-
-      setSlideImage(sign.publicUrl);
+      // Compressed, uploaded directly to Storage, plus small WebP copies.
+      setSlideImage(await uploadProductImage(file));
     } catch (err) {
       console.error("Error uploading slide image:", err);
       alert(err instanceof Error ? err.message : "Failed to upload image.");
@@ -389,7 +378,7 @@ export default function CMSPage() {
                   >
                     {slide.image && (
                       <div className="absolute inset-0 z-0 opacity-10">
-                        <img src={slide.image} alt="" className="w-full h-full object-cover" />
+                        <ThumbImg src={slide.image} alt="" className="w-full h-full object-cover" />
                       </div>
                     )}
                     <div className="relative z-10 space-y-1">
@@ -807,7 +796,7 @@ export default function CMSPage() {
                 </div>
                 {slideImage && (
                   <div className="mt-2 w-full h-24 bg-[#FAF7F2] border border-gray-200 rounded-xl overflow-hidden relative">
-                    <img src={slideImage} alt="Slide Preview" className="w-full h-full object-cover" />
+                    <ThumbImg src={slideImage} alt="Slide Preview" className="w-full h-full object-cover" />
                     <button
                       type="button"
                       onClick={() => setSlideImage("")}
@@ -910,7 +899,7 @@ export default function CMSPage() {
                         }`}
                       >
                         <div className="w-11 h-11 rounded-lg bg-[#FAF7F2] border border-gray-100 overflow-hidden flex-shrink-0">
-                          {p.image && <img src={p.image} alt={p.name} className="w-full h-full object-cover" />}
+                          {p.image && <ThumbImg src={p.image} alt={p.name} className="w-full h-full object-cover" />}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="font-sans text-sm font-semibold text-[#1C1512] truncate">{p.name}</p>
@@ -997,7 +986,7 @@ export default function CMSPage() {
                         }`}
                       >
                         <div className="w-11 h-11 rounded-lg bg-[#FAF7F2] border border-gray-100 overflow-hidden flex-shrink-0">
-                          {p.image && <img src={p.image} alt={p.name} className="w-full h-full object-cover" />}
+                          {p.image && <ThumbImg src={p.image} alt={p.name} className="w-full h-full object-cover" />}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="font-sans text-sm font-semibold text-[#1C1512] truncate">{p.name}</p>

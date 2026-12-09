@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import Image from "next/image";
+import Image from "@/components/SmartImage";
 import { X, Truck, ChevronDown, Search } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { motion, AnimatePresence } from "framer-motion";
@@ -69,11 +69,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose })
         // silently fail — shipping will show as 0
       }
     }
-    if (isOpen) {
-      loadStateFees();
-      const interval = setInterval(loadStateFees, 5000);
-      return () => clearInterval(interval);
-    }
+    // Fetched once each time checkout opens (was every 5 seconds while open).
+    if (isOpen) loadStateFees();
   }, [isOpen]);
 
   if (!isOpen) return null;

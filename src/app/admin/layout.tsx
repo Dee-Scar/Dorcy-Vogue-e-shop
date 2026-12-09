@@ -50,9 +50,21 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
       } catch (_) {}
     };
 
+    // Every 30s while the admin tab is visible, and immediately when it regains
+    // focus (was every 5s, even in background tabs). The email's force sign-out
+    // also revokes the Supabase session server-side, so this is a second line.
     checkForceLogout();
-    const interval = setInterval(checkForceLogout, 5000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") checkForceLogout();
+    }, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkForceLogout();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [isAdminAuthenticated, adminLogout, router]);
 
   // Show login/logged-out pages without sidebar

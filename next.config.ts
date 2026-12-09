@@ -2,10 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    // Vercel's image-optimization quota is exhausted on the current plan, which
-    // made /_next/image return 402 for any variant not already cached. Serve the
-    // originals from Supabase instead; drop this once the quota is available again.
-    unoptimized: true,
+    // Vercel's own image optimizer is not used (its quota ran out and returned
+    // 402s). A custom loader instead points next/image at small WebP copies
+    // in Supabase Storage, or at Supabase Image Transformations — see
+    // src/lib/images.ts and NEXT_PUBLIC_IMAGE_MODE. Non-Supabase images are
+    // served unchanged.
+    loader: "custom",
+    loaderFile: "./src/lib/imageLoader.ts",
     remotePatterns: [
       {
         protocol: "https",
@@ -16,10 +19,10 @@ const nextConfig: NextConfig = {
         hostname: "*.supabase.co",
       },
     ],
-    // Optimize image loading
-    formats: ['image/webp'],
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    // Widths next/image puts in srcset. The loader snaps these to the
+    // 320/640/1080/1600 copies that actually exist.
+    deviceSizes: [360, 640, 828, 1080, 1280, 1600],
+    imageSizes: [64, 128, 256, 320],
   },
   // Enable static page generation for better performance
   output: 'standalone',
@@ -32,6 +35,8 @@ const nextConfig: NextConfig = {
     },
     // Optimize CSS
     optimizeCss: true,
+    // Only bundle the icons/animation pieces each page actually uses.
+    optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   async headers() {
     return [
@@ -60,23 +65,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      // Cache static assets aggressively
-      {
-        source: "/public/:path*",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
-      },
-      // Cache images from Supabase
+      // Images in /public keep the same name when replaced, so browsers keep
+      // them for a week (and refresh in the background) while Vercel's CDN,
+      // which is purged on every deploy, keeps them for a year.
       {
         source: "/:all*(jpg|jpeg|png|webp|gif|svg|ico)",
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, stale-while-revalidate=86400",
+            value: "public, max-age=604800, s-maxage=31536000, stale-while-revalidate=86400",
           },
         ],
       },

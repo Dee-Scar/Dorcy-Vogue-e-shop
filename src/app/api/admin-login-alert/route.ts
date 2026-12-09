@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "dorcyvogue@gmail.com";
 const FROM_EMAIL = "Dorcy Vogue <notifications@dorcyvogue.com>";
@@ -8,6 +9,10 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://dorcyvogue.com";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // Best-effort per-IP brake against scripted abuse (email spam, storage filling).
+  const limited = rateLimit(req, "admin-login-alert", 5, 900000);
+  if (!limited.ok) return tooManyRequests(limited.retryAfter);
+
   try {
     const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
     if (!RESEND_API_KEY) return NextResponse.json({ skipped: true });

@@ -5,6 +5,8 @@ import AdminTopbar from "@/components/admin/AdminTopbar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import { Plus, Edit2, Trash2, GripVertical, Star, Loader2, X, ImageIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { ThumbImg } from "@/components/SmartImage";
+import { triggerRevalidate, uploadProductImage } from "@/lib/adminClient";
 
 interface Category {
   name: string;
@@ -76,21 +78,8 @@ export default function CategoriesPage() {
 
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const signRes = await fetch("/api/upload-url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bucket: "product-images", ext }),
-      });
-      const sign = await signRes.json();
-      if (!signRes.ok) throw new Error(sign.error || "Could not start upload");
-
-      const { error } = await supabase.storage
-        .from("product-images")
-        .uploadToSignedUrl(sign.path, sign.token, file, { contentType: file.type });
-      if (error) throw new Error(error.message);
-
-      setImage(sign.publicUrl);
+      // Compressed, uploaded directly to Storage, plus small WebP copies.
+      setImage(await uploadProductImage(file));
     } catch (err) {
       alert(err instanceof Error ? err.message : "Upload failed.");
     } finally {
@@ -146,7 +135,7 @@ export default function CategoriesPage() {
       setCategories((prev) => [...prev, { name: newCat.name, image: newCat.image, productsCount: 0, featured: newCat.featured, status: newCat.status as "Active" | "Draft" }]);
       setNewCatName(""); setNewCatImage(""); setNewCatStatus("Active"); setNewCatFeatured(false);
       setShowAddModal(false);
-      fetch("/api/revalidate", { method: "POST" }).catch(() => {});
+      triggerRevalidate();
     } catch (err) {
       console.error("Error adding category:", err);
       alert("Failed to add category.");
@@ -179,7 +168,7 @@ export default function CategoriesPage() {
       }
       setCategories((prev) => prev.map((c) => c.name === editOriginalName ? { ...c, ...updatedFields } : c));
       setShowEditModal(false);
-      fetch("/api/revalidate", { method: "POST" }).catch(() => {});
+      triggerRevalidate();
     } catch (err) {
       console.error("Error editing category:", err);
       alert("Failed to update category.");
@@ -223,7 +212,7 @@ export default function CategoriesPage() {
       </div>
       {value && (
         <div className="relative w-full h-28 rounded-xl overflow-hidden border border-gray-200 bg-[#FAF7F2]">
-          <img src={value} alt="Preview" className="w-full h-full object-cover" />
+          <ThumbImg src={value} alt="Preview" className="w-full h-full object-cover" />
           <button
             type="button"
             onClick={() => onChange("")}
@@ -279,7 +268,7 @@ export default function CategoriesPage() {
                     <td className="px-6 py-4 font-sans text-sm font-semibold text-[#1C1512]">{category.name}</td>
                     <td className="px-6 py-4 text-center">
                       {category.image ? (
-                        <img src={category.image} alt={category.name} className="w-12 h-10 object-cover rounded-lg mx-auto border border-gray-100" />
+                        <ThumbImg src={category.image} alt={category.name} className="w-12 h-10 object-cover rounded-lg mx-auto border border-gray-100" />
                       ) : (
                         <span className="text-xs text-[#8C8682] font-sans">—</span>
                       )}

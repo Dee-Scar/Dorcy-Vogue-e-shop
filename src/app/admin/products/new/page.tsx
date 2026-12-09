@@ -6,6 +6,8 @@ import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import { ArrowLeft, ImagePlus, X, Loader2, Globe } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { ThumbImg } from "@/components/SmartImage";
+import { triggerRevalidate, uploadProductImage, uploadToStorage } from "@/lib/adminClient";
 
 const FALLBACK_CATEGORIES = ["Jeans", "Dresses", "Bags", "Tops", "Slides", "Two Piece Sets"];
 
@@ -109,74 +111,6 @@ function ProductForm() {
   const removeColor = (color: string) =>
     setSelectedColors((prev) => prev.filter((c) => c !== color));
 
-  // Compress image before upload to reduce bandwidth usage (prevents hitting Supabase egress limits)
-  const compressImageFile = async (file: File): Promise<File> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve(file); // Fallback if canvas not supported
-            return;
-          }
-          
-          // Resize to max 1200px width
-          const maxWidth = 1200;
-          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-          canvas.width = Math.floor(img.width * scale);
-          canvas.height = Math.floor(img.height * scale);
-          
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          
-          canvas.toBlob(
-            (blob) => {
-              if (blob) {
-                const compressedFile = new File([blob], file.name.replace(/\.\w+$/, '.webp'), { 
-                  type: 'image/webp',
-                  lastModified: Date.now() 
-                });
-                console.log(`Compressed ${file.name}: ${(file.size/1024).toFixed(0)}KB → ${(blob.size/1024).toFixed(0)}KB`);
-                resolve(compressedFile);
-              } else {
-                resolve(file); // Fallback to original
-              }
-            },
-            'image/webp',
-            0.80 // 80% quality - good balance of quality vs size
-          );
-        };
-        img.onerror = () => resolve(file); // Fallback on error
-        img.src = e.target?.result as string;
-      };
-      reader.onerror = () => resolve(file); // Fallback on error
-      reader.readAsDataURL(file);
-    });
-  };
-
-  // Upload the file DIRECTLY to Supabase Storage using a signed upload token.
-  // The file never passes through the Vercel serverless function, so we avoid
-  // Vercel's ~4.5MB request-body limit ("Request Entity Too Large").
-  const uploadToStorage = async (bucket: string, file: File): Promise<string> => {
-    const ext = file.name.split(".").pop() || "bin";
-    const signRes = await fetch("/api/upload-url", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bucket, ext }),
-    });
-    const sign = await signRes.json();
-    if (!signRes.ok) throw new Error(sign.error || "Could not start upload");
-
-    const { error } = await supabase.storage
-      .from(bucket)
-      .uploadToSignedUrl(sign.path, sign.token, file, { contentType: file.type });
-    if (error) throw new Error(error.message);
-
-    return sign.publicUrl as string;
-  };
-
   // Upload images to Supabase Storage (returns public URLs, not base64) so the
   // catalogue stays lightweight and loads fast.
   const handleImageFiles = async (files: FileList | null) => {
@@ -190,22 +124,14 @@ function ProductForm() {
       for (const file of toUpload) {
         if (!file.type.startsWith("image/")) continue;
         
-        // Compress image before upload to reduce bandwidth costs
-        const compressed = await compressImageFile(file);
-        
-        if (compressed.size > 10 * 1024 * 1024) {
-          alert(`"${file.name}" is larger than 10MB even after compression and was skipped.`);
-          continue;
+        // Compressed to WebP, uploaded directly to Storage, plus small copies
+        // (320–1600px) that the storefront shows instead of the full photo.
+        try {
+          const url = await uploadProductImage(file);
+          setImages((prev) => [...prev, url].slice(0, 4));
+        } catch (fileErr) {
+          alert(fileErr instanceof Error ? fileErr.message : `"${file.name}" could not be uploaded.`);
         }
-        
-        // Show user the size savings
-        if (file.size !== compressed.size) {
-          const savings = Math.round((1 - compressed.size / file.size) * 100);
-          console.log(`Reduced ${file.name} by ${savings}%`);
-        }
-        
-        const url = await uploadToStorage("product-images", compressed);
-        setImages((prev) => [...prev, url].slice(0, 4));
       }
     } catch (err) {
       console.error("Error uploading image:", err);
@@ -237,7 +163,8 @@ function ProductForm() {
 
     setUploadingVideo(true);
     try {
-      const url = await uploadToStorage("product-videos", file);
+      const ext = file.name.split(".").pop() || "mp4";
+      const { publicUrl: url } = await uploadToStorage("product-videos", file, ext);
       setVideoUrl(url);
     } catch (err) {
       console.error("Error uploading video:", err);
@@ -310,7 +237,7 @@ function ProductForm() {
       if (error) throw error;
 
       // Silently revalidate customer-facing pages
-      fetch("/api/revalidate", { method: "POST" }).catch(() => {});
+      triggerRevalidate();
 
       alert(publishing ? "Product published live! It is now visible on the shop." : "Product saved successfully!");
       router.push("/admin/products");
@@ -635,7 +562,7 @@ function ProductForm() {
                     >
                       {images[i] ? (
                         <>
-                          <img src={images[i]} alt="" className="w-full h-full object-cover" />
+                          <ThumbImg src={images[i]} alt="" className="w-full h-full object-cover" />
                           <button
                             type="button"
                             onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}

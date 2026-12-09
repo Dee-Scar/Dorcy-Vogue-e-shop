@@ -5,6 +5,7 @@ import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { ScrollToTop } from "@/components/ScrollToTop";
+import { PerfBeacon } from "@/components/PerfBeacon";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
@@ -88,11 +89,19 @@ export default function RootLayout({
       lang="en"
       className={`${playfair.variable} ${jakarta.variable} h-full antialiased`}
     >
+      <head>
+        {/* Product photos come from Supabase Storage: open that connection early. */}
+        {process.env.NEXT_PUBLIC_SUPABASE_URL && (
+          <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} />
+        )}
+      </head>
       <body className="min-h-full flex flex-col bg-[#FAF7F2] text-[#1C1512] font-sans selection:bg-[#B78A62] selection:text-white">
-        {/* TikTok Pixel Code */}
+        {/* TikTok Pixel Code — loaded once the page is idle so it never
+            competes with product images or the first tap. Page views are
+            still recorded. */}
         <Script
           id="tiktok-pixel"
-          strategy="afterInteractive"
+          strategy="lazyOnload"
           dangerouslySetInnerHTML={{
             __html: `
 !function (w, d, t) {
@@ -114,6 +123,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
           </CartProvider>
         </AuthProvider>
         <Analytics />
+        <PerfBeacon />
       </body>
     </html>
   );

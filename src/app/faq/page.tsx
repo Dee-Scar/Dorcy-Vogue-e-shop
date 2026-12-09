@@ -154,9 +154,8 @@ function FAQPageContent() {
       }
     }
 
+    // Loaded once per visit (was re-fetched every 5 seconds).
     loadFAQ();
-    const interval = setInterval(() => loadFAQ(true), 5000);
-    return () => clearInterval(interval);
   }, []);
 
   const toggleItem = (sectionId: number, questionId: number) => {

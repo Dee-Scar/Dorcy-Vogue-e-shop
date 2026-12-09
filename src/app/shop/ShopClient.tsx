@@ -1,16 +1,17 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
+import React, { useState, useEffect, useDeferredValue, useMemo, useRef } from "react";
 import { Navbar } from "@/components/Navbar";
 import { ProductCard } from "@/components/ProductCard";
-import { CartDrawer } from "@/components/CartDrawer";
-import { QuickViewModal } from "@/components/QuickViewModal";
-import { CheckoutModal } from "@/components/CheckoutModal";
 import { Search, ChevronDown, SlidersHorizontal, X } from "lucide-react";
-import { PRODUCTS, Product } from "@/data/products";
+import type { Product } from "@/data/products";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+
+const CartDrawer = dynamic(() => import("@/components/CartDrawer").then((m) => m.CartDrawer), { ssr: false });
+const QuickViewModal = dynamic(() => import("@/components/QuickViewModal").then((m) => m.QuickViewModal), { ssr: false });
+const CheckoutModal = dynamic(() => import("@/components/CheckoutModal").then((m) => m.CheckoutModal), { ssr: false });
 
 const CATEGORIES = [
   "Baggy Jeans", "Dresses", "Joggers", "Accessories",
@@ -29,63 +30,12 @@ export function ShopClient({ initialProducts, initialCategories, initialFeatured
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [dbCategories, setDbCategories] = useState<string[]>(initialCategories);
-  const [featuredProductNames, setFeaturedProductNames] = useState<string[]>(initialFeatured);
-  const [newArrivalProductNames, setNewArrivalProductNames] = useState<string[]>(initialNewArrivals);
-
-  async function fetchData(silent = false) {
-    try {
-      const [prodRes, catRes, cmsRes] = await Promise.all([
-        fetch("/api/products", { cache: "no-store" }).then((r) => r.json()),
-        supabase.from("categories").select("name").eq("status", "Active"),
-        supabase.from("cms_settings").select("featured_products,new_arrival_products").eq("id", 1).single(),
-      ]);
-
-      if (prodRes.products) {
-        const formatted: Product[] = prodRes.products.map((p: Record<string, unknown>) => ({
-          id: p.id as string,
-          name: p.name as string,
-          price: Number(p.price),
-          formattedPrice: "₦" + Number(p.price).toLocaleString(),
-          image: p.image as string,
-          images: (p.images as string[]) || [],
-          category: p.category as string,
-          description: (p.description as string) || "",
-          sizes: (p.sizes as string[]) || [],
-          colors: (p.colors as string[]) || [],
-          details: [],
-          status: (p.status as string) || "Active",
-          comparePrice: p.compare_price ? Number(p.compare_price) : undefined,
-        }));
-        setProducts(formatted);
-      }
-
-      if (catRes.data) {
-        setDbCategories(catRes.data.map((c: any) => c.name));
-      }
-
-      if (cmsRes.data) {
-        setFeaturedProductNames(cmsRes.data.featured_products || []);
-        setNewArrivalProductNames(cmsRes.data.new_arrival_products || []);
-      }
-    } catch (err) {
-      console.error("Error fetching shop data:", err);
-    }
-  }
-
-  useEffect(() => {
-    fetchData(true); // the interval below only fires after 5s, which left the grid empty
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") fetchData(true);
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    const interval = setInterval(() => fetchData(true), 5000);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      clearInterval(interval);
-    };
-  }, []);
+  // Catalogue data is rendered on the server from a shared cache (see
+  // page.tsx). The shop no longer re-polls Supabase every 5 seconds.
+  const products = initialProducts;
+  const dbCategories = initialCategories;
+  const featuredProductNames = initialFeatured;
+  const newArrivalProductNames = initialNewArrivals;
 
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [specialFilter, setSpecialFilter] = useState<string>(""); // "featured" or "new-arrivals"
@@ -118,26 +68,53 @@ export function ShopClient({ initialProducts, initialCategories, initialFeatured
     setSortBy("newest");
   };
 
-  const filteredProducts = products.filter((product) => {
+  // Typing stays responsive on low-end phones: filtering runs on a deferred
+  // copy of the query instead of blocking every keystroke.
+  const deferredSearch = useDeferredValue(searchQuery);
+  const filteredProducts = useMemo(() => products.filter((product) => {
     // Special filters
     // An empty CMS list means "not loaded", so show everything rather than nothing.
     if (specialFilter === "featured" && featuredProductNames.length > 0 && !featuredProductNames.includes(product.name)) return false;
     if (specialFilter === "new-arrivals" && newArrivalProductNames.length > 0 && !newArrivalProductNames.includes(product.name)) return false;
     
     if (selectedCategories.length > 0 && !selectedCategories.includes(product.category)) return false;
-    if (searchQuery && !product.name.toLowerCase().includes(searchQuery.toLowerCase()) && !product.description.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+    const q = deferredSearch.trim().toLowerCase();
+    if (q && !product.name.toLowerCase().includes(q) && !product.description.toLowerCase().includes(q)) return false;
     const min = minPrice ? parseFloat(minPrice) : 0;
     const max = maxPrice ? parseFloat(maxPrice) : Infinity;
     if (product.price < min || product.price > max) return false;
     return true;
-  });
+  }), [products, specialFilter, featuredProductNames, newArrivalProductNames, selectedCategories, deferredSearch, minPrice, maxPrice]);
 
-  const sortedProducts = [...filteredProducts].sort((a, b) => {
+  const sortedProducts = useMemo(() => [...filteredProducts].sort((a, b) => {
     if (sortBy === "price-low") return a.price - b.price;
     if (sortBy === "price-high") return b.price - a.price;
     if (sortBy === "name-az") return a.name.localeCompare(b.name);
     return 0;
-  });
+  }), [filteredProducts, sortBy]);
+
+  // Render the grid in pages of PAGE_SIZE and add more as the shopper nears
+  // the bottom, so low-end phones don't build every card (and queue every
+  // image) at once.
+  const PAGE_SIZE = 24;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [specialFilter, selectedCategories, deferredSearch, minPrice, maxPrice, sortBy]);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleCount >= sortedProducts.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setVisibleCount((c) => c + PAGE_SIZE);
+      },
+      { rootMargin: "600px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleCount, sortedProducts.length]);
+  const visibleProducts = sortedProducts.slice(0, visibleCount);
 
   return (
     <div className="flex-grow flex flex-col pt-[120px] bg-[#FAF7F2] min-h-screen">
@@ -259,9 +236,19 @@ export function ShopClient({ initialProducts, initialCategories, initialFeatured
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-6 pt-2">
-                {sortedProducts.map((product) => (
+                {visibleProducts.map((product) => (
                   <ProductCard key={product.id} product={product} onQuickView={setSelectedProduct} />
                 ))}
+              </div>
+            )}
+            {visibleCount < sortedProducts.length && (
+              <div ref={sentinelRef} className="flex justify-center pt-4">
+                <button
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  className="px-6 py-2.5 border border-[#1C1512]/10 bg-white rounded-lg font-sans text-xs font-semibold text-[#1C1512] hover:border-[#B78A62]/40 transition-colors cursor-pointer"
+                >
+                  Show more products
+                </button>
               </div>
             )}
           </div>

@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { createClient } from "@supabase/supabase-js";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 const FROM_EMAIL = "Dorcy Vogue <notifications@dorcyvogue.com>";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // Best-effort per-IP brake against scripted abuse (email spam, storage filling).
+  const limited = rateLimit(req, "send-reset-password", 5, 900000);
+  if (!limited.ok) return tooManyRequests(limited.retryAfter);
+
   try {
     const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
     if (!RESEND_API_KEY) {

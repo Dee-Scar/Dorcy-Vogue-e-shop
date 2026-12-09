@@ -6,7 +6,6 @@ import { CartDrawer } from "@/components/CartDrawer";
 import { useSearchParams } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { supabase } from "@/lib/supabase";
 
 interface OrderTrackingData {
   orderRef: string;
@@ -86,20 +85,14 @@ function TrackPageContent() {
     try {
       const uppercaseRef = ref.trim().toUpperCase();
 
-      // Query order details
-      let query = supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .eq("id", uppercaseRef);
-
-      // Optionally filter by phone number
-      if (phoneNumber.trim()) {
-        query = query.eq("phone", phoneNumber.trim());
-      }
-
-      const { data: dbOrder, error } = await query.maybeSingle();
-
-      if (error) throw error;
+      // Looked up on the server so customer details never reach the browser.
+      const res = await fetch("/api/track-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: uppercaseRef, phone: phoneNumber.trim() }),
+      });
+      if (!res.ok) throw new Error(`Tracking lookup failed (${res.status})`);
+      const { order: dbOrder } = await res.json();
 
       if (dbOrder) {
         // Map status to steps index
@@ -110,7 +103,7 @@ function TrackPageContent() {
         else if (dbOrder.status === "Shipped") activeStep = 5;
         else if (dbOrder.status === "Delivered") activeStep = 6;
 
-        const itemCount = dbOrder.order_items ? dbOrder.order_items.length : 0;
+        const itemCount = Number(dbOrder.item_count) || 0;
 
         setTrackedOrder({
           orderRef: dbOrder.id,

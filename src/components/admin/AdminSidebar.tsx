@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Monitor,
   Settings,
+  Gauge,
   LogOut,
 } from "lucide-react";
 
@@ -26,6 +27,7 @@ const navItems = [
   { label: "Email Templates", href: "/admin/email-templates", icon: Mail },
   { label: "WhatsApp", href: "/admin/whatsapp", icon: MessageCircle },
   { label: "CMS", href: "/admin/cms", icon: Monitor },
+  { label: "Performance", href: "/admin/performance", icon: Gauge },
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
