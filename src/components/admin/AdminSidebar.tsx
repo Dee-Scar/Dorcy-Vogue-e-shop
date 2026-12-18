@@ -16,6 +16,7 @@ import {
   Settings,
   Gauge,
   LogOut,
+  BarChart3,
 } from "lucide-react";
 
 const navItems = [
@@ -27,6 +28,7 @@ const navItems = [
   { label: "Email Templates", href: "/admin/email-templates", icon: Mail },
   { label: "WhatsApp", href: "/admin/whatsapp", icon: MessageCircle },
   { label: "CMS", href: "/admin/cms", icon: Monitor },
+  { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
   { label: "Performance", href: "/admin/performance", icon: Gauge },
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ];
