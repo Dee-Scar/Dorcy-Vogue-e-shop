@@ -82,18 +82,6 @@ export default function AnalyticsPage() {
     setShowScanner(true);
   };
 
-  const handleVerificationComplete = (verified: boolean) => {
-    setIsVerified(verified);
-    setShowScanner(false);
-    if (verified) {
-      setVerificationTime(new Date());
-    }
-  };
-
-  const startVerification = () => {
-    setShowScanner(true);
-  };
-
   const fetchAnalytics = async () => {
     setLoading(true);
     try {
